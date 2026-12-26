@@ -1,5 +1,5 @@
 'use client'
-import { useState, Suspense, useEffect } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useSession, signIn, signOut } from 'next-auth/react'
@@ -9,18 +9,39 @@ import { usePathname, useSearchParams } from 'next/navigation'
 
 const TABS = [
   { id: 'subs', label: '📦 Subscriptions', href: '/?tab=subs' },
+  { id: 'requests', label: '🙋 Requests', href: '/?tab=requests' },
   { id: 'trips', label: '✈️ Trips', href: '/?tab=trips' },
   { id: 'links', label: '🔗 Links', href: '/?tab=links' },
-  { id: 'requests', label: '🙋 Requests', href: '/?tab=requests' },
   { id: 'creators', label: '🌟 Creators', href: '/?tab=creators' },
   { id: 'feed', label: '💬 Community', href: '/?tab=feed' },
 ]
 
-function NavTabs() {
+function TabLinks({ mobile, onClose }: { mobile?: boolean; onClose?: () => void }) {
   const searchParams = useSearchParams()
   const pathname = usePathname()
-  const activeTab = searchParams.get('tab') || 'subs'
+  const active = searchParams.get('tab') || 'subs'
   const isHome = pathname === '/'
+
+  if (mobile) {
+    return (
+      <>
+        <p className="text-xs text-gray-400 font-medium px-1 mt-1 mb-1">Browse</p>
+        {TABS.map(tab => (
+          <Link
+            key={tab.id}
+            href={tab.href}
+            onClick={onClose}
+            className={`px-3 py-2 rounded-lg text-sm transition-colors ${
+              isHome && active === tab.id ? 'bg-brand/10 text-brand font-medium' : 'text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            {tab.label}
+          </Link>
+        ))}
+      </>
+    )
+  }
+
   if (!isHome) return null
   return (
     <div className="border-t border-gray-100 bg-cream">
@@ -31,7 +52,7 @@ function NavTabs() {
               key={tab.id}
               href={tab.href}
               className={`px-4 py-2.5 text-sm whitespace-nowrap border-b-2 transition-colors shrink-0 ${
-                activeTab === tab.id
+                active === tab.id
                   ? 'border-brand text-brand font-medium'
                   : 'border-transparent text-gray-400 hover:text-gray-600'
               }`}
@@ -45,63 +66,12 @@ function NavTabs() {
   )
 }
 
-function MobileMenuTabs({ activeTab, isHome, onClose }: { activeTab: string; isHome: boolean; onClose: () => void }) {
+function Badge({ n }: { n: number }) {
+  if (n <= 0) return null
   return (
-    <>
-      <p className="text-xs text-gray-400 font-medium px-1 mt-1 mb-1">Browse</p>
-      {TABS.map(tab => (
-        <Link
-          key={tab.id}
-          href={tab.href}
-          onClick={onClose}
-          className={`px-3 py-2 rounded-lg text-sm transition-colors ${
-            isHome && activeTab === tab.id
-              ? 'bg-brand/10 text-brand font-medium'
-              : 'text-gray-600 hover:bg-gray-50'
-          }`}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </>
-  )
-}
-
-function MobileMenuTabsWrapper({ onClose }: { onClose: () => void }) {
-  const searchParams = useSearchParams()
-  const pathname = usePathname()
-  const activeTab = searchParams.get('tab') || 'subs'
-  const isHome = pathname === '/'
-  return <MobileMenuTabs activeTab={activeTab} isHome={isHome} onClose={onClose} />
-}
-
-function MessageIcon({ unread }: { unread: number }) {
-  return (
-    <Link href="/messages" className="relative p-2 text-gray-500 hover:text-brand transition-colors">
-      <MessageSquare size={18} />
-      {unread > 0 && (
-        <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
-          {unread > 9 ? '9+' : unread}
-        </span>
-      )}
-    </Link>
-  )
-}
-
-function MobileMessageLink({ unread, onClose }: { unread: number; onClose: () => void }) {
-  return (
-    <Link
-      href="/messages"
-      className="px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg flex items-center justify-between"
-      onClick={onClose}
-    >
-      <span>💬 Messages</span>
-      {unread > 0 && (
-        <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-          {unread > 9 ? '9+' : unread}
-        </span>
-      )}
-    </Link>
+    <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
+      {n > 9 ? '9+' : n}
+    </span>
   )
 }
 
@@ -116,27 +86,33 @@ export default function Navbar() {
   const userImage = session?.user?.image ?? ''
   const userRole = (session?.user as { role?: string })?.role
 
+  // Unread private messages, refreshed every 30 seconds
   useEffect(() => {
     if (!session) return
-    fetchUnread()
-    const interval = setInterval(fetchUnread, 30000)
-    return () => clearInterval(interval)
+    const load = async () => {
+      try {
+        const res = await fetch('/api/messages/unread-count')
+        const data = await res.json()
+        setUnread(data.count || 0)
+      } catch {}
+    }
+    load()
+    const id = setInterval(load, 30000)
+    return () => clearInterval(id)
   }, [session])
 
-  const fetchUnread = async () => {
-    try {
-      const res = await fetch('/api/messages/unread-count')
-      const data = await res.json()
-      setUnread(data.count || 0)
-    } catch {}
-  }
+  // Save the visitor's country once per browser session
+  useEffect(() => {
+    if (!session) return
+    if (sessionStorage.getItem('geo_sent')) return
+    sessionStorage.setItem('geo_sent', '1')
+    fetch('/api/me/geo', { method: 'POST' }).catch(() => {})
+  }, [session])
 
   return (
     <nav className="bg-cream border-b border-gray-200 sticky top-0 z-50">
-      {/* Main navbar */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex items-center gap-3 h-14">
-          {/* Logo */}
           <Link href="/" className="shrink-0 flex items-center gap-2">
             <Image src="/logo.png" alt="SubSharePool" width={32} height={32} />
             <span className="text-base font-bold tracking-tight text-gray-900 hidden sm:block">
@@ -144,7 +120,6 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* Search — desktop */}
           <div className="hidden sm:flex flex-1 max-w-xs">
             <div className="relative w-full">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -164,15 +139,22 @@ export default function Navbar() {
 
           <div className="flex-1" />
 
-          {/* Right side — desktop */}
           <div className="hidden sm:flex items-center gap-1">
             <Link href="/blog" className="text-sm text-gray-500 hover:text-gray-700 px-3 py-1.5">Blog</Link>
 
             {session ? (
               <>
-                {/* Message icon with badge */}
-                <MessageIcon unread={unread} />
-
+                <Link href="/?tab=requests&new=1" className="btn-primary text-sm px-3 py-1.5 mr-1">
+                  Post a request
+                </Link>
+                <Link href="/messages" className="relative p-2 text-gray-500 hover:text-brand transition-colors">
+                  <MessageSquare size={18} />
+                  {unread > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
+                      {unread > 9 ? '9+' : unread}
+                    </span>
+                  )}
+                </Link>
                 <div className="relative">
                   <button onClick={() => setProfileOpen(!profileOpen)} className="flex items-center gap-2 hover:opacity-80 ml-1">
                     {userImage ? (
@@ -197,11 +179,7 @@ export default function Navbar() {
                       </Link>
                       <Link href="/messages" className="flex items-center justify-between px-3 py-2 text-sm text-gray-600 hover:bg-gray-50" onClick={() => setProfileOpen(false)}>
                         <span className="flex items-center gap-2"><MessageSquare size={14} /> Messages</span>
-                        {unread > 0 && (
-                          <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                            {unread > 9 ? '9+' : unread}
-                          </span>
-                        )}
+                        <Badge n={unread} />
                       </Link>
                       {userRole === 'admin' && (
                         <Link href="/admin" className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50" onClick={() => setProfileOpen(false)}>
@@ -223,7 +201,6 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile menu button */}
           <button className="sm:hidden p-1 relative" onClick={() => setMenuOpen(!menuOpen)}>
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
             {!menuOpen && unread > 0 && (
@@ -235,15 +212,12 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Tabs row — homepage only */}
       <Suspense fallback={null}>
-        <NavTabs />
+        <TabLinks />
       </Suspense>
 
-      {/* Mobile menu */}
       {menuOpen && (
         <div className="sm:hidden bg-white border-t border-gray-100 px-4 py-3 flex flex-col gap-1">
-          {/* Search */}
           <div className="relative mb-2">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
@@ -259,9 +233,14 @@ export default function Navbar() {
             />
           </div>
 
-          {/* Section tabs */}
+          {session && (
+            <Link href="/?tab=requests&new=1" className="btn-primary text-center mb-1" onClick={() => setMenuOpen(false)}>
+              Post a request
+            </Link>
+          )}
+
           <Suspense fallback={null}>
-            <MobileMenuTabsWrapper onClose={() => setMenuOpen(false)} />
+            <TabLinks mobile onClose={() => setMenuOpen(false)} />
           </Suspense>
 
           <div className="border-t border-gray-100 my-2" />
@@ -275,7 +254,10 @@ export default function Navbar() {
               <Link href="/dashboard" className="px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg" onClick={() => setMenuOpen(false)}>
                 📦 My Dashboard
               </Link>
-              <MobileMessageLink unread={unread} onClose={() => setMenuOpen(false)} />
+              <Link href="/messages" className="px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg flex items-center justify-between" onClick={() => setMenuOpen(false)}>
+                <span>💬 Messages</span>
+                <Badge n={unread} />
+              </Link>
               <Link href="/profile" className="px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg" onClick={() => setMenuOpen(false)}>
                 👤 Profile
               </Link>

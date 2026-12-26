@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useSession, signIn } from 'next-auth/react'
 
 interface Req {
@@ -32,9 +33,11 @@ function ago(iso: string) {
 
 export default function RequestsSection() {
   const { data: session } = useSession()
+  const searchParams = useSearchParams()
   const [reqs, setReqs] = useState<Req[]>([])
   const [loading, setLoading] = useState(true)
-  const [showForm, setShowForm] = useState(false)
+  // /?tab=requests&new=1 opens the form straight away
+  const [showForm, setShowForm] = useState(searchParams.get('new') === '1')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [form, setForm] = useState({ service: '', max_price: '', currency: 'INR', city: '', note: '' })
@@ -76,7 +79,6 @@ export default function RequestsSection() {
     window.location.href = `/messages?userId=${r.users.id}`
   }
 
-  // Demand summary computed from real requests
   const counts = reqs.reduce<Record<string, number>>((acc, r) => {
     acc[r.service] = (acc[r.service] || 0) + 1
     return acc
@@ -91,10 +93,7 @@ export default function RequestsSection() {
           You don't need to own a plan. Say what you're looking for and what you'd pay.
           Anyone who has a plan with a free seat can reply to you.
         </p>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="btn-primary"
-        >
+        <button onClick={() => setShowForm(!showForm)} className="btn-primary">
           {showForm ? 'Close' : 'Post a request'}
         </button>
 
@@ -140,11 +139,7 @@ export default function RequestsSection() {
               onChange={e => setForm({ ...form, service: e.target.value })}
             />
             <div className="flex gap-2">
-              <select
-                className="input w-28 shrink-0"
-                value={form.currency}
-                onChange={e => setForm({ ...form, currency: e.target.value })}
-              >
+              <select className="input w-28 shrink-0" value={form.currency} onChange={e => setForm({ ...form, currency: e.target.value })}>
                 <option value="INR">₹ INR</option>
                 <option value="USD">$ USD</option>
                 <option value="EUR">€ EUR</option>
@@ -159,19 +154,8 @@ export default function RequestsSection() {
                 onChange={e => setForm({ ...form, max_price: e.target.value })}
               />
             </div>
-            <input
-              className="input"
-              placeholder="Your city (optional)"
-              value={form.city}
-              onChange={e => setForm({ ...form, city: e.target.value })}
-            />
-            <textarea
-              className="input sm:col-span-2"
-              rows={2}
-              placeholder="Anything else? (optional)"
-              value={form.note}
-              onChange={e => setForm({ ...form, note: e.target.value })}
-            />
+            <input className="input" placeholder="Your city (optional)" value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} />
+            <textarea className="input sm:col-span-2" rows={2} placeholder="Anything else? (optional)" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} />
           </div>
           {error && <p className="text-sm text-red-500 mt-3">{error}</p>}
           <div className="flex gap-2 mt-3">
@@ -198,9 +182,7 @@ export default function RequestsSection() {
           {reqs.map(r => (
             <div key={r.id} className="card flex flex-col">
               <div className="flex items-start justify-between gap-3 mb-2">
-                <h3 className="font-semibold text-gray-900 leading-snug">
-                  {r.users.name} wants {r.service}
-                </h3>
+                <h3 className="font-semibold text-gray-900 leading-snug">{r.users.name} wants {r.service}</h3>
                 {r.max_price ? (
                   <span className="shrink-0 text-sm font-bold text-brand bg-brand/10 px-2.5 py-1 rounded-lg">
                     up to {SYMBOLS[r.currency] || r.currency + ' '}{r.max_price}
@@ -208,13 +190,9 @@ export default function RequestsSection() {
                 ) : null}
               </div>
               {r.note && <p className="text-sm text-gray-500 mb-2 line-clamp-3">{r.note}</p>}
-              <p className="text-xs text-gray-400 mb-4">
-                {r.city ? `${r.city}, ` : ''}{ago(r.created_at)}
-              </p>
+              <p className="text-xs text-gray-400 mb-4">{r.city ? `${r.city}, ` : ''}{ago(r.created_at)}</p>
               <div className="mt-auto">
-                <button onClick={() => reply(r)} className="btn-primary text-xs py-1.5 px-4 w-full">
-                  I have this plan
-                </button>
+                <button onClick={() => reply(r)} className="btn-primary text-xs py-1.5 px-4 w-full">I have this plan</button>
               </div>
             </div>
           ))}

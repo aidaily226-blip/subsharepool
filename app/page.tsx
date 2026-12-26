@@ -1,11 +1,11 @@
 import { Suspense } from 'react'
 import HomeTabs from '@/components/sections/HomeTabs'
-import Hero from '@/components/sections/Hero'
+import HomeTop from '@/components/sections/HomeTop'
 
 export default function HomePage() {
   return (
     <>
-      <Hero />
+      <HomeTop />
       <Suspense fallback={<div className="text-center py-16 text-gray-400">Loading...</div>}>
         <HomeTabs />
       </Suspense>
