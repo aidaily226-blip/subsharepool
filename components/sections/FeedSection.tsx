@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useSession, signIn } from 'next-auth/react'
-
+import GroupChat from '@/components/shared/GroupChat'
 
 interface FeedPost {
   id: string
@@ -16,6 +16,7 @@ interface FeedPost {
 }
 
 const TAG_COLORS: Record<string, string> = {
+  advice: 'bg-orange-50 text-orange-700',
   deal: 'bg-green-50 text-green-700',
   idea: 'bg-blue-50 text-blue-700',
   question: 'bg-yellow-50 text-yellow-700',
@@ -23,13 +24,22 @@ const TAG_COLORS: Record<string, string> = {
 }
 
 const TAG_ICONS: Record<string, string> = {
+  advice: '🧭',
   deal: '🤑',
   idea: '💡',
   question: '❓',
   collab: '🤝',
 }
 
-const TAGS = ['deal', 'idea', 'question', 'collab']
+const TAGS = ['advice', 'deal', 'idea', 'question', 'collab']
+
+const PLACEHOLDERS: Record<string, string> = {
+  advice: 'What would you like feedback on? Your listing, profile, idea or post. Add a link below if it helps.',
+  deal: 'Share a deal you found...',
+  idea: 'Share an idea...',
+  question: 'Ask the community a question...',
+  collab: 'Say what you want to work on and who you are looking for...',
+}
 
 export default function FeedSection() {
   const { data: session } = useSession()
@@ -38,9 +48,10 @@ export default function FeedSection() {
   const [activeTag, setActiveTag] = useState('all')
   const [showForm, setShowForm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [activeChat, setActiveChat] = useState<FeedPost | null>(null)
   const [form, setForm] = useState({
     body: '',
-    tag: 'idea',
+    tag: 'advice',
     link_title: '',
     link_url: '',
     link_icon: '',
@@ -69,7 +80,7 @@ export default function FeedSection() {
       body: JSON.stringify(form),
     })
     if (res.ok) {
-      setForm({ body: '', tag: 'idea', link_title: '', link_url: '', link_icon: '' })
+      setForm({ body: '', tag: 'advice', link_title: '', link_url: '', link_icon: '' })
       setShowForm(false)
       fetchPosts()
     }
@@ -81,19 +92,25 @@ export default function FeedSection() {
     fetchPosts()
   }
 
+  const replyInGroup = (post: FeedPost) => {
+    if (!session) { signIn('google'); return }
+    setActiveChat(post)
+  }
+
+  const messagePrivately = (post: FeedPost) => {
+    if (!session) { signIn('google'); return }
+    window.location.href = `/messages?userId=${post.users?.id}`
+  }
+
   return (
     <div>
       <div className="bg-white border border-gray-100 rounded-2xl p-6 mb-6">
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Community Feed</h2>
-        <p className="text-gray-400 text-sm mb-4">Share deals, ideas, questions and find collaborators in the community.</p>
-        <div className="flex flex-wrap gap-4 sm:gap-6">
-          <div><p className="text-xl font-bold text-gray-900">8,400+</p><p className="text-xs text-gray-400">posts shared</p></div>
-          <div><p className="text-xl font-bold text-gray-900">2.1k</p><p className="text-xs text-gray-400">active members</p></div>
-          <div><p className="text-xl font-bold text-gray-900">500+</p><p className="text-xs text-gray-400">deals found</p></div>
-        </div>
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">Community</h2>
+        <p className="text-gray-500 text-sm max-w-xl">
+          Ask for advice on your listing or idea, share a deal, or find someone to work with.
+          Reply in the open group so everyone learns, or message the person privately.
+        </p>
       </div>
-
-
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
         <div className="flex gap-2 overflow-x-auto pb-2 sm:pb-0 w-full sm:w-auto">
@@ -113,23 +130,23 @@ export default function FeedSection() {
 
       {showForm && (
         <div className="bg-white border border-gray-100 rounded-xl p-4 mb-6">
-          <h3 className="font-medium text-gray-900 mb-4">New Post</h3>
+          <h3 className="font-medium text-gray-900 mb-4">New post</h3>
           <div className="flex flex-col gap-3">
+            <select className="input" value={form.tag} onChange={e => setForm({ ...form, tag: e.target.value })}>
+              {TAGS.map(t => <option key={t} value={t}>{TAG_ICONS[t]} {t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
+            </select>
             <textarea
               className="input"
-              placeholder="Share a deal, idea, question or collab request..."
+              placeholder={PLACEHOLDERS[form.tag]}
               rows={3}
               value={form.body}
               onChange={e => setForm({ ...form, body: e.target.value })}
             />
-            <select className="input" value={form.tag} onChange={e => setForm({ ...form, tag: e.target.value })}>
-              {TAGS.map(t => <option key={t} value={t}>{TAG_ICONS[t]} {t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
-            </select>
             <input className="input" placeholder="Link title (optional)" value={form.link_title} onChange={e => setForm({ ...form, link_title: e.target.value })} />
             <input className="input" placeholder="Link URL (optional)" value={form.link_url} onChange={e => setForm({ ...form, link_url: e.target.value })} />
           </div>
           <div className="flex gap-2 mt-3">
-            <button onClick={handleSubmit} disabled={submitting} className="btn-primary">{submitting ? 'Posting...' : 'Post'}</button>
+            <button onClick={handleSubmit} disabled={submitting || !form.body.trim()} className="btn-primary">{submitting ? 'Posting...' : 'Post'}</button>
             <button onClick={() => setShowForm(false)} className="btn-outline">Cancel</button>
           </div>
         </div>
@@ -137,13 +154,12 @@ export default function FeedSection() {
 
       {loading ? (
         <div className="flex flex-col gap-4">
-          {[1,2,3].map(i => <div key={i} className="bg-white rounded-xl p-4 border border-gray-100 animate-pulse h-24" />)}
+          {[1, 2, 3].map(i => <div key={i} className="bg-white rounded-xl p-4 border border-gray-100 animate-pulse h-24" />)}
         </div>
       ) : posts.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
-          <p className="text-4xl mb-3">💬</p>
-          <p className="font-medium">No posts yet</p>
-          <p className="text-sm mt-1">Be the first to post!</p>
+          <p className="font-medium text-gray-900">No posts here yet</p>
+          <p className="text-sm mt-1">Be the first to post.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -159,12 +175,12 @@ export default function FeedSection() {
                     <p className="text-xs text-gray-400">{new Date(post.created_at).toLocaleDateString()}</p>
                   </div>
                 </div>
-                <span className={`badge text-xs ${TAG_COLORS[post.tag]}`}>
+                <span className={`badge text-xs ${TAG_COLORS[post.tag] || 'bg-gray-50 text-gray-600'}`}>
                   {TAG_ICONS[post.tag]} {post.tag}
                 </span>
               </div>
 
-              <p className="text-sm text-gray-700 mb-3">{post.body}</p>
+              <p className="text-sm text-gray-700 mb-3 whitespace-pre-line">{post.body}</p>
 
               {post.link_title && post.link_url && (
                 <a
@@ -178,7 +194,7 @@ export default function FeedSection() {
                 </a>
               )}
 
-              <div className="flex items-center justify-between pt-3 border-t border-gray-50">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-50">
                 <button
                   onClick={() => handleLike(post.id)}
                   className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-brand transition-colors"
@@ -186,16 +202,27 @@ export default function FeedSection() {
                   <span>❤️</span>
                   <span>{post.likes || 0} likes</span>
                 </button>
-                <button
-                  onClick={() => window.location.href = `/messages?userId=${post.users?.id}`}
-                  className="btn-outline text-xs py-1.5 px-3"
-                >
-                  💬 Message
-                </button>
+                <div className="flex gap-2">
+                  <button onClick={() => messagePrivately(post)} className="btn-outline text-xs py-1.5 px-3">
+                    Message privately
+                  </button>
+                  <button onClick={() => replyInGroup(post)} className="btn-primary text-xs py-1.5 px-3">
+                    {post.tag === 'advice' ? 'Give advice' : 'Reply in group'}
+                  </button>
+                </div>
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {activeChat && (
+        <GroupChat
+          listingId={activeChat.id}
+          listingType="feed"
+          listingName={activeChat.body.length > 40 ? `${activeChat.body.slice(0, 40)}...` : activeChat.body}
+          onClose={() => setActiveChat(null)}
+        />
       )}
     </div>
   )
