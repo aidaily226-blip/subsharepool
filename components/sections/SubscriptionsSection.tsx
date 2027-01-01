@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useSession, signIn } from 'next-auth/react'
 import Pagination from '@/components/shared/Pagination'
 import GroupChat from '@/components/shared/GroupChat'
+import { useChatStats, ActivityBadge } from '@/components/shared/ChatActivity'
 
 interface Subscription {
   id: string
@@ -34,6 +35,7 @@ export default function SubscriptionsSection() {
   const [showForm, setShowForm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [activeChat, setActiveChat] = useState<Subscription | null>(null)
+  const { stats, refresh } = useChatStats(subs.map(s => s.id), 'subscription')
   const [form, setForm] = useState({
     name: '', description: '', price: '',
     currency: 'USD', total_slots: '2', category: 'streaming',
@@ -72,17 +74,8 @@ export default function SubscriptionsSection() {
     setSubmitting(false)
   }
 
-  const handleChat = async (sub: Subscription) => {
+  const handleChat = (sub: Subscription) => {
     if (!session) { signIn('google'); return }
-    // Increment interested count
-    try {
-      await fetch(`/api/subscriptions/${sub.id}/interested`, { method: 'POST' })
-      setSubs(prev => prev.map(s =>
-        s.id === sub.id
-          ? { ...s, interested_count: (s.interested_count || 0) + 1 }
-          : s
-      ))
-    } catch {}
     setActiveChat(sub)
   }
 
@@ -176,15 +169,7 @@ export default function SubscriptionsSection() {
                   <p className="text-sm text-gray-500 mb-3 line-clamp-2">{sub.description}</p>
                 )}
 
-                {/* Interested count */}
-                {(sub.interested_count || 0) > 0 && (
-                  <div className="flex items-center gap-1.5 mb-3">
-                    <span className="text-sm">👥</span>
-                    <p className="text-sm font-bold text-gray-800">
-                      {sub.interested_count} {sub.interested_count === 1 ? 'person' : 'people'} interested
-                    </p>
-                  </div>
-                )}
+                <ActivityBadge stat={stats[sub.id]} />
 
                 <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-50">
                   <div>
@@ -217,7 +202,7 @@ export default function SubscriptionsSection() {
           listingId={activeChat.id}
           listingType="subscription"
           listingName={activeChat.name}
-          onClose={() => setActiveChat(null)}
+          onClose={() => { setActiveChat(null); refresh() }}
         />
       )}
     </div>

@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react'
 import { useSession, signIn } from 'next-auth/react'
 import Pagination from '@/components/shared/Pagination'
+import GroupChat from '@/components/shared/GroupChat'
+import { useChatStats, ActivityBadge } from '@/components/shared/ChatActivity'
 
 interface Trip {
   id: string
@@ -55,6 +57,8 @@ export default function TripsSection() {
   const [total, setTotal] = useState(0)
   const [showForm, setShowForm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [activeChat, setActiveChat] = useState<Trip | null>(null)
+  const { stats, refresh } = useChatStats(trips.map(t => t.id), 'trip')
   const [form, setForm] = useState({
     title: '',
     type: 'carpool',
@@ -311,16 +315,16 @@ export default function TripsSection() {
                   <p className="text-xs text-gray-500 mb-3 line-clamp-2">{trip.description}</p>
                 )}
 
+                <ActivityBadge stat={stats[trip.id]} />
+
                 <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-50">
                   <p className="text-xs text-gray-400">{trip.users?.name}</p>
-                  <div className="flex gap-2">
-<button
-  onClick={() => window.location.href = `/messages?userId=${trip.users?.id}`}
-  className="btn-primary text-xs py-1.5 px-4"
->
-  Chat
-</button>
-                  </div>
+                  <button
+                    onClick={() => session ? setActiveChat(trip) : signIn('google')}
+                    className="btn-primary text-xs py-1.5 px-4"
+                  >
+                    💬 Chat
+                  </button>
                 </div>
               </div>
             ))}
@@ -336,6 +340,15 @@ export default function TripsSection() {
             }}
           />
         </>
+      )}
+
+      {activeChat && (
+        <GroupChat
+          listingId={activeChat.id}
+          listingType="trip"
+          listingName={activeChat.title}
+          onClose={() => { setActiveChat(null); refresh() }}
+        />
       )}
     </div>
   )

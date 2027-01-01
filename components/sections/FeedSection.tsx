@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { useSession, signIn } from 'next-auth/react'
 import GroupChat from '@/components/shared/GroupChat'
+import { useChatStats, ActivityBadge } from '@/components/shared/ChatActivity'
 
 interface FeedPost {
   id: string
@@ -49,6 +50,7 @@ export default function FeedSection() {
   const [showForm, setShowForm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [activeChat, setActiveChat] = useState<FeedPost | null>(null)
+  const { stats, refresh } = useChatStats(posts.map(p => p.id), 'feed')
   const [form, setForm] = useState({
     body: '',
     tag: 'advice',
@@ -194,6 +196,8 @@ export default function FeedSection() {
                 </a>
               )}
 
+              <ActivityBadge stat={stats[post.id]} />
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-50">
                 <button
                   onClick={() => handleLike(post.id)}
@@ -221,7 +225,7 @@ export default function FeedSection() {
           listingId={activeChat.id}
           listingType="feed"
           listingName={activeChat.body.length > 40 ? `${activeChat.body.slice(0, 40)}...` : activeChat.body}
-          onClose={() => setActiveChat(null)}
+          onClose={() => { setActiveChat(null); refresh() }}
         />
       )}
     </div>
